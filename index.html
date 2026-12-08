@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#6f4e37">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Smart Garden Monitoring</title>
+<link rel="preconnect" href="https://unpkg.com">
+<style>
+:root{--bg:#f5efe6;--panel:#fffaf3;--brown:#6f4e37;--dark:#3f2b1d;--tan:#c6a27e;--muted:#8b7765;--line:#e7d9c8;--green:#557653;--red:#a84c3d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--dark);font:15px Inter,system-ui,Arial,sans-serif}
+header{background:linear-gradient(120deg,#3f2b1d,#79583e);color:#fff;padding:25px max(20px,calc((100% - 1120px)/2))}
+header h1{margin:0;font-size:clamp(22px,4vw,32px)}header p{margin:7px 0 0;color:#eadbca}
+main{max-width:1120px;margin:24px auto;padding:0 18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.status{padding:9px 13px;border-radius:30px;background:#eadfce;color:var(--brown);font-weight:700}.status.online{background:#e0ebdc;color:#3e673c}.status.offline{background:#f4dfd9;color:#963f32}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:18px;box-shadow:0 5px 18px #5a402010}
+.card small{color:var(--muted);font-weight:650}.value{font-size:29px;font-weight:800;margin:12px 0 2px;color:var(--brown)}.unit{font-size:13px;color:var(--muted)}
+h2{font-size:19px;margin:28px 0 13px}.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+button{border:0;border-radius:11px;padding:11px 15px;font-weight:750;cursor:pointer;background:var(--brown);color:#fff;margin:5px 5px 0 0}
+button.secondary{background:#e9ddcf;color:var(--dark)}button.danger{background:#a84c3d}button:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:13px;color:var(--muted);line-height:1.55}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:12px;padding:5px 9px;border-radius:20px;background:#eee2d4;color:var(--brown);font-weight:700}
+input{border:1px solid var(--line);border-radius:9px;padding:10px;background:white;color:var(--dark);width:100%;margin:6px 0 12px}
+footer{text-align:center;color:var(--muted);padding:28px 10px;font-size:12px}
+@media(max-width:520px){main{margin:16px auto}.value{font-size:25px}}
+</style></head>
+<body>
+<header><h1>🌱 SMART GARDEN MONITORING</h1><p>Dashboard pemantauan dan kontrol kebun berbasis ESP32 + MQTT</p></header>
+<main>
+<div class="top"><div><strong>Panel Monitoring</strong><div class="note">Data diperbarui otomatis melalui MQTT</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="installAppBtn" class="secondary" hidden>Pasang Aplikasi</button><span id="connection" class="status offline">● Menghubungkan...</span></div></div>
+<section class="grid">
+ <div class="card"><small>SUHU UDARA</small><div class="value" id="temperature">--</div><span class="unit">°C • DHT11</span></div>
+ <div class="card"><small>KELEMBAPAN UDARA</small><div class="value" id="humidity">--</div><span class="unit">% • DHT11</span></div>
+ <div class="card"><small>KONDISI HUJAN</small><div class="value" id="rain">--</div><span class="unit">Rain sensor</span></div>
+ <div class="card"><small>LEVEL AIR TANGKI</small><div class="value" id="tank">--</div><span class="unit">Water level sensor</span></div>
+ <div class="card"><small>LEVEL AIR PIPA</small><div class="value" id="pipe">--</div><span class="unit">Water level sensor</span></div>
+ <div class="card"><small>STATUS POMPA</small><div class="value" id="pump">--</div><span class="unit">Relay pompa</span></div>
+ <div class="card"><small>POSISI ATAP</small><div class="value" id="roof">--</div><span class="unit">Motor atap</span></div>
+ <div class="card"><small>NOTIFIKASI</small><div class="value" id="alert" style="font-size:17px">Normal</div><span class="unit">Pesan dari ESP32</span></div>
+</section>
+<h2>Kontrol Manual Aktuator</h2>
+<div class="controls">
+ <div class="card"><div class="row"><strong>Pompa Air</strong><span id="pumpMode" class="pill">MODE: --</span></div>
+ <p class="note">Pilih ON/OFF untuk mode manual. AUTO mengembalikan kendali ke program otomatis ESP32.</p>
+ <button onclick="send('cmd/pump','ON')">POMPA ON</button><button class="danger" onclick="send('cmd/pump','OFF')">POMPA OFF</button><button class="secondary" onclick="send('cmd/pump','AUTO')">AUTO</button></div>
+ <div class="card"><div class="row"><strong>Atap Otomatis</strong><span id="roofMode" class="pill">MODE: --</span></div>
+ <p class="note">Perintah OPEN/CLOSE menggerakkan atap sesuai durasi yang sudah diatur pada program ESP32. STOP menghentikan relay motor.</p>
+ <button onclick="send('cmd/roof','OPEN')">BUKA ATAP</button><button onclick="send('cmd/roof','CLOSE')">TUTUP ATAP</button><button class="danger" onclick="send('cmd/roof','STOP')">STOP</button><button class="secondary" onclick="send('cmd/roof','AUTO')">AUTO</button></div>
+</div>
+<h2>Pengaturan Koneksi MQTT</h2>
+<div class="card">
+ <label for="device"><strong>Device ID / Topic ID</strong></label><input id="device" value="smartgarden-ade-esp32-01">
+ <p class="note">ID ini harus sama dengan MQTT_DEVICE_ID pada sketch ESP32. Broker: broker.emqx.io • WebSocket: ws://broker.emqx.io:8083/mqtt</p>
+ <button onclick="reconnect()">Simpan ID & Hubungkan Ulang</button>
+ <p class="note">Broker publik tidak memiliki autentikasi pada konfigurasi contoh ini. Jangan gunakan untuk sistem produksi atau data sensitif.</p>
+</div>
+</main><footer>SMART GARDEN MONITORING • ESP32 + MQTT • Earth-tone brown theme</footer>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+let client=null, deviceId=document.getElementById('device').value;
+const $=id=>document.getElementById(id);
+function setStatus(ok,msg){$('connection').textContent='● '+msg;$('connection').className='status '+(ok?'online':'offline');}
+function connect(){
+ if(typeof mqtt==='undefined'){setStatus(false,'Library MQTT gagal dimuat');return;}
+ deviceId=$('device').value.trim(); if(!deviceId){alert('Isi Device ID');return;}
+ if(client){try{client.end(true)}catch(e){}}
+ const base='smartgarden/'+deviceId;
+ client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'web_'+Math.random().toString(16).slice(2),clean:true,connectTimeout:8000,reconnectPeriod:3000});
+ client.on('connect',()=>{setStatus(true,'MQTT Terhubung');client.subscribe(base+'/telemetry/#');});
+ client.on('reconnect',()=>setStatus(false,'Menyambungkan ulang...'));
+ client.on('error',()=>setStatus(false,'Koneksi bermasalah'));
+ client.on('close',()=>setStatus(false,'Terputus'));
+ client.on('message',(topic,payload)=>{
+  const key=topic.substring((base+'/telemetry/').length), value=payload.toString();
+  const map={temperature:'temperature',humidity:'humidity',rain:'rain',tank:'tank',pipe:'pipe',pump:'pump',roof:'roof',alert:'alert',pump_mode:'pumpMode',roof_mode:'roofMode'};
+  if(map[key]) $(map[key]).textContent=(key.endsWith('_mode')?'MODE: ':'')+value;
+ });
+}
+function send(topic,value){
+ if(!client||!client.connected){alert('MQTT belum terhubung.');return;}
+ client.publish('smartgarden/'+deviceId+'/'+topic,value,{qos:0,retain:false});
+}
+function reconnect(){localStorage.setItem('sg_device', $('device').value.trim());connect();}
+const saved=localStorage.getItem('sg_device');if(saved)$('device').value=saved;
+// Daftarkan service worker agar app shell bisa dibuka kembali saat offline.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Service worker:', err)));
+}
+// Tombol install muncul pada browser yang mendukung event instalasi PWA.
+let installPrompt = null;
+const installButton = $('installAppBtn');
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault(); installPrompt = event; installButton.hidden = false;
+});
+installButton.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null; installButton.hidden = true;
+});
+window.addEventListener('appinstalled', () => { installButton.hidden = true; });
+connect();
+</script></body></html>
